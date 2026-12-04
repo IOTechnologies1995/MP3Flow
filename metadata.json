@@ -1,0 +1,6 @@
+{
+  "name": "MP3Flow",
+  "description": "Dark-mode YouTube to MP3 audio studio with high-bitrate exports, live conversion progress tracking, batch queue processing, and synced user account history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

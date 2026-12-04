@@ -1,0 +1,257 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAllowedBitrate(val) {
+      return val is number && (val == 128 || val == 192 || val == 256 || val == 320);
+    }
+
+    function isAllowedSampleRate(val) {
+      return val is number && (val == 44100 || val == 48000);
+    }
+
+    function isAllowedConcurrency(val) {
+      return val is number && (val == 1 || val == 2 || val == 3);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'defaultBitrate',
+        'defaultSampleRate',
+        'normalizeAudio',
+        'maxConcurrency',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'defaultBitrate',
+        'defaultSampleRate',
+        'normalizeAudio',
+        'maxConcurrency',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.uid is string &&
+      isValidId(data.uid) &&
+      data.uid == request.auth.uid &&
+      data.uid == userId &&
+      data.displayName is string &&
+      data.displayName.size() >= 1 &&
+      data.displayName.size() <= 120 &&
+      isAllowedBitrate(data.defaultBitrate) &&
+      isAllowedSampleRate(data.defaultSampleRate) &&
+      data.normalizeAudio is bool &&
+      isAllowedConcurrency(data.maxConcurrency) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidConversionRecord(data, userId) {
+      return data.keys().hasAll([
+        'userId',
+        'videoId',
+        'sourceUrl',
+        'sourceType',
+        'title',
+        'author',
+        'thumbnailUrl',
+        'bitrate',
+        'sampleRate',
+        'normalize',
+        'durationSeconds',
+        'fileSizeBytes',
+        'downloadCount',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'videoId',
+        'sourceUrl',
+        'sourceType',
+        'title',
+        'author',
+        'thumbnailUrl',
+        'bitrate',
+        'sampleRate',
+        'normalize',
+        'durationSeconds',
+        'fileSizeBytes',
+        'downloadCount',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.userId is string &&
+      isValidId(data.userId) &&
+      data.userId == request.auth.uid &&
+      data.userId == userId &&
+      data.videoId is string &&
+      data.videoId.size() >= 1 &&
+      data.videoId.size() <= 64 &&
+      data.videoId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.sourceUrl is string &&
+      data.sourceUrl.size() >= 1 &&
+      data.sourceUrl.size() <= 300 &&
+      data.sourceType is string &&
+      data.sourceType.size() >= 1 &&
+      data.sourceType.size() <= 32 &&
+      (data.sourceType == 'youtube' || data.sourceType == 'upload' || data.sourceType == 'encoder-preview') &&
+      data.title is string &&
+      data.title.size() >= 1 &&
+      data.title.size() <= 180 &&
+      data.author is string &&
+      data.author.size() >= 1 &&
+      data.author.size() <= 100 &&
+      data.thumbnailUrl is string &&
+      data.thumbnailUrl.size() <= 300 &&
+      isAllowedBitrate(data.bitrate) &&
+      isAllowedSampleRate(data.sampleRate) &&
+      data.normalize is bool &&
+      data.durationSeconds is number &&
+      data.durationSeconds >= 0 &&
+      data.durationSeconds <= 21600 &&
+      data.fileSizeBytes is number &&
+      data.fileSizeBytes >= 0 &&
+      data.fileSizeBytes <= 500000000 &&
+      data.downloadCount is number &&
+      data.downloadCount >= 0 &&
+      data.downloadCount <= 100000 &&
+      data.status is string &&
+      data.status.size() >= 1 &&
+      data.status.size() <= 24 &&
+      (data.status == 'completed' || data.status == 'archived') &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Per-user private profile & default export settings
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'defaultBitrate',
+            'defaultSampleRate',
+            'normalizeAudio',
+            'maxConcurrency',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // User's persistent MP3 conversion history
+      match /conversions/{conversionId} {
+        allow get: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(conversionId) &&
+          isOwner(userId) &&
+          existing().userId == request.auth.uid;
+
+        allow list: if isSignedIn() &&
+          isOwner(userId) &&
+          existing().userId == request.auth.uid;
+
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(conversionId) &&
+          isOwner(userId) &&
+          isValidConversionRecord(incoming(), userId) &&
+          incoming().status == 'completed' &&
+          incoming().downloadCount == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(conversionId) &&
+          isOwner(userId) &&
+          isValidConversionRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().videoId == existing().videoId &&
+          incoming().sourceUrl == existing().sourceUrl &&
+          incoming().sourceType == existing().sourceType &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status != 'archived' &&
+          exists(/databases/$(database)/documents/users/$(userId)) &&
+          (
+            // Action: Increment download counter
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount', 'updatedAt']) &&
+              incoming().downloadCount == existing().downloadCount + 1
+            ) ||
+            // Action: Rename history item title
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+            ) ||
+            // Action: Archive (terminal state lock)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+              incoming().status == 'archived'
+            )
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(conversionId) &&
+          isOwner(userId) &&
+          existing().userId == request.auth.uid &&
+          exists(/databases/$(database)/documents/users/$(userId));
+      }
+    }
+  }
+}

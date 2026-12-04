@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and default MP3Flow audio export preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "User display name shown in the MP3Flow workspace."
+        },
+        "defaultBitrate": {
+          "type": "number",
+          "enum": [128, 192, 256, 320],
+          "description": "Default MP3 export bitrate in kbps."
+        },
+        "defaultSampleRate": {
+          "type": "number",
+          "enum": [44100, 48000],
+          "description": "Default audio sample rate in Hz."
+        },
+        "normalizeAudio": {
+          "type": "boolean",
+          "description": "Whether EBU R128 loudness normalization is enabled by default."
+        },
+        "maxConcurrency": {
+          "type": "number",
+          "enum": [1, 2, 3],
+          "description": "Maximum simultaneous conversions in the batch queue."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user settings were last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "defaultBitrate",
+        "defaultSampleRate",
+        "normalizeAudio",
+        "maxConcurrency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversionRecord": {
+      "title": "ConversionRecord",
+      "description": "Historical log of a completed MP3 audio export belonging to an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "videoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "YouTube 11-character video ID or local upload identifier."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Canonical YouTube video URL or local source reference."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["youtube", "upload", "encoder-preview"],
+          "description": "Origin type of the converted audio."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Audio track title embedded into ID3 metadata."
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Channel or artist name."
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "YouTube thumbnail URL (empty for local uploads)."
+        },
+        "bitrate": {
+          "type": "number",
+          "enum": [128, 192, 256, 320],
+          "description": "Encoded MP3 bitrate in kbps."
+        },
+        "sampleRate": {
+          "type": "number",
+          "enum": [44100, 48000],
+          "description": "Audio sample rate in Hz."
+        },
+        "normalize": {
+          "type": "boolean",
+          "description": "Whether loudness normalization was applied."
+        },
+        "durationSeconds": {
+          "type": "number",
+          "description": "Track duration in seconds (0 to 21600)."
+        },
+        "fileSizeBytes": {
+          "type": "number",
+          "description": "Encoded MP3 file size in bytes."
+        },
+        "downloadCount": {
+          "type": "number",
+          "description": "Number of times the user downloaded this export."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "archived"],
+          "description": "Lifecycle state; archived records are locked from further edits."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when conversion completed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last modified."
+        }
+      },
+      "required": [
+        "userId",
+        "videoId",
+        "sourceUrl",
+        "sourceType",
+        "title",
+        "author",
+        "thumbnailUrl",
+        "bitrate",
+        "sampleRate",
+        "normalize",
+        "durationSeconds",
+        "fileSizeBytes",
+        "downloadCount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user private preferences and profile settings."
+    },
+    "/users/{userId}/conversions/{conversionId}": {
+      "schema": {
+        "$ref": "#/entities/ConversionRecord"
+      },
+      "description": "Authenticated user's persistent MP3 conversion history."
+    }
+  }
+}
