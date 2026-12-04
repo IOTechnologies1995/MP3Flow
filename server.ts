@@ -12,7 +12,7 @@ import { Ytdl, Client, chooseFormat, Quality } from '@distube/ytdl-core';
 import { Innertube, ClientType } from 'youtubei.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 3000;
+const PORT = process.env.MP3FLOW_DESKTOP === '1' ? 0 : 3000;
 const JOBS_DIR = path.resolve(os.tmpdir(), 'mp3flow-jobs');
 fs.mkdirSync(JOBS_DIR, { recursive: true });
 
@@ -328,7 +328,7 @@ function runFfmpegEncoding(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const args = buildFfmpegArgs(inputArgs, job, outputPath);
-    const ffmpeg = spawn('ffmpeg', args, { shell: false });
+    const ffmpeg = spawn(process.env.MP3FLOW_FFMPEG || 'ffmpeg', args, { shell: false, windowsHide: true });
     job.process = ffmpeg;
 
     let stderrBuf = '';
@@ -623,6 +623,14 @@ setInterval(() => {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.MP3FLOW_DESKTOP === '1') {
+    app.use((req, res, next) => {
+      const host = req.headers.host || '';
+      const origin = req.headers.origin;
+      if (!/^127\.0\.0\.1:\d+$/.test(host) || (origin && origin !== `http://${host}`) || req.headers['sec-fetch-site'] === 'cross-site') { res.sendStatus(403); return; }
+      next();
+    });
+  }
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -939,7 +947,7 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV === 'production') {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = process.env.MP3FLOW_DIST || path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
@@ -953,8 +961,9 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MP3Flow server running on http://0.0.0.0:${PORT}`);
+  const listener = app.listen(PORT, process.env.MP3FLOW_DESKTOP === '1' ? '127.0.0.1' : '0.0.0.0', () => {
+    const address = listener.address();
+    if (address && typeof address !== 'string') console.log(`MP3FLOW_READY:${address.port}`);
   });
 }
 
